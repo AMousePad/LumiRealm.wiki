@@ -432,14 +432,10 @@ graph LR
 - **Button click**: capture-phase `[risu-trigger]` → WS `manual_trigger` → backend dispatcher fires Lua-by-name AND comment-match branches → runtime Lua → flush vars → state-tick fan-out → `'render'` MCP origin re-resolves bodies on the next render.
 - **Module attach**: `.risum` upload (Risu-parity: every upload assigned a fresh UUID, two uploads of the same file produce two independent module entries) → consent (if `lowLevelAccess`) → asset upload (6-way pool, journaled) → world_book sync → character `world_book_ids` append → `install_module_artifacts` → `attached_module_ids` updated → next chat-tick re-synthesizes the runtime payload with merged module triggers + lua_scripts + assets.
 - **Module delete**: detach from every attached character → delete shared world book → delete envelope → `buildLiveImageIdSet` (now naturally excludes the just-deleted module) → filter journal IDs against live set → `spindle.images.delete` the survivors with progress callback driving `operation_progress` → clear journal. Cross-reference filter shields IDs other live characters or modules still reference (reported as `skipped`).
-- **Orphan cleanup (manual)**: User opens Settings → Cleanup → Scan → backend walks `spindle.images.list({onlyOwned: true})` paginated at 200/page → cross-references against `buildLiveImageIdSet` (all live extensions + active journals whose owners exist) → returns up to 10k orphans newest-first with `truncated`/`totalOrphans` summary. User selects → confirm modal → backend re-verifies live set immediately before delete (skips IDs that became live mid-scan-to-delete) → `deleteImageIds` with throttled progress callback → loading-bar modal updates fraction.
-- **Orphan cleanup (boot prompt)**: ~3s after `captureUserId`, `detectDeletedWhileOff` walks both journal directories, returns journals whose owning character or module is gone (the deleted-while-off signal). Non-empty → `spindle.modal.confirm` asks the user. Confirm → `open_settings_cleanup` push routes the FE to Settings → Cleanup with auto-scan. Either button drops the prompted journals so the same set never re-prompts.
 
 ---
 
-LumiRealm targets the public Spindle API where possible. Where it doesn't (`registerMacroInterceptor`, `registerMessageContentProcessor` `'render'` origin, `registerWorldInfoInterceptor`, per-message `dynamicMacros`, per-resolution dependency fingerprint, `'after'` substitute_macros, regex sandbox worker pool): those are upstream Lumiverse PRs filed and landed alongside the extension.
-
-The repo is GPL-3.0-or-later (RisuAI is GPL-3.0, ~50% of LumiRealm files cite Risu source line:numbers, the Lua prelude is verbatim, and we ship Risu's compiled CSS bundle).
+The repo is GPL-3.0-or-later.
 
 ---
 
