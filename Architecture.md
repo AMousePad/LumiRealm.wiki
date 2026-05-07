@@ -1,6 +1,6 @@
 # Architecture
 
-*For developers + contributors · Last reviewed: 2026-05-06*
+*For developers + contributors · Last reviewed: 2026-05-07*
 
 A bird's-eye look at every moving piece of LumiRealm and the parts of Lumiverse it talks to.
 
@@ -56,7 +56,11 @@ graph LR
     S_LC["state/lumirealm-character: extensions.lumirealm CRUD + buildSyntheticStoredCard"]:::ext
     S_MS["state/modules-store: envelope + index.json + namespace lookup"]:::ext
     S_MAP["state/module-artifact-project: Risu module → ModuleLorebookEntry + PendingRegex"]:::ext
-    S_IJ["state/image-journal + module-image-journal: write-ahead crash-safe delete"]:::ext
+    S_IJ["state/image-journal + module-image-journal: forensic record (no auto-delete)"]:::ext
+    S_OD["state/orphan-detect: buildLiveImageIdSet + extractImageUrlIds (DI-shaped, tested)"]:::ext
+    S_SRC["LumirealmStoredSource: raw card.json + module body, captured at import for future retranslation"]:::ext
+    S_TM["state/translator-migrations: lazy retranslate on chat-open, fires once per worker boot"]:::ext
+    F_LRM["ui/legacy-reimport-modal: one-time 0.2.4 → 0.3 transition notice for source-less cards"]:::ext
   end
 
   subgraph LV["Lumiverse host"]
@@ -89,9 +93,15 @@ graph LR
   B_IMP --> S_LC
   B_IMP --> S_MS --> S_MAP --> L_API
   B_IMP --> S_IJ
+  S_IJ -.read by detect.-> S_OD
+  S_LC -.live-set source.-> S_OD
+  S_MS -.live-set source.-> S_OD
+  B_IMP --> S_SRC --> S_LC
   B_IMP --> L_API
   B_IMP -.install_regex_scripts WS.-> F_IMP
   B_IMP -.rasterize_svgs WS.-> F_SVG --> L_API
+  S_LC -.chat-open check.-> S_TM -.retranslate from source.-> T_PIP
+  S_TM -.notify_legacy WS.-> F_LRM
 
   L_API --> L_WH --> L_MGR
   L_API --> L_SAN
@@ -123,6 +133,7 @@ graph LR
   end
 
   subgraph EXT["LumiRealm extension"]
+    B_ALS["runtime/als: per-event userIdAls + dispatchAls + inheritedVarsAls (concurrent-user isolation)"]:::ext
     B_BE["backend.ts: event subscribers (STARTED / ENDED / STOPPED / MESSAGE_*)"]:::ext
 
     subgraph DISP["dispatch + Lua"]
@@ -161,11 +172,11 @@ graph LR
     F_VAR["variables-tab + toggles-tab: State tab live updates"]:::ext
   end
 
-  USER --> L_PA --> L_WI -- worldInfoInterceptor --> B_LDR --> B_DBUF --> L_PA
-  L_PA -- registerInterceptor --> B_BE
+  USER --> L_PA --> L_WI -- worldInfoInterceptor --> B_ALS --> B_LDR --> B_DBUF --> L_PA
+  L_PA -- registerInterceptor --> B_ALS
   L_PA --> L_VC
 
-  L_GEN -- STARTED --> L_BUS --> B_BE
+  L_GEN -- STARTED --> L_BUS --> B_ALS --> B_BE
   L_GEN -- ENDED --> L_BUS
   L_GEN -- STOPPED --> L_BUS
 
@@ -315,12 +326,13 @@ graph LR
 ### LumiRealm: Worker / Backend (`src/backend.ts` + helpers)
 
 - **backend.ts**: Spindle worker entry, 13+ event subscribers (`SETTINGS_UPDATED`, `CHAT_CHANGED`, `MESSAGE_*`, `GENERATION_STARTED/ENDED/STOPPED`, `CHAT_DELETED`, `CHARACTER_*`), MCP + macroInterceptor + worldInfoInterceptor + interceptor handlers.
-- **payload/import.ts**: chunked WS card upload → translate → world_books + character + assets + asset_index → `extensions['lumirealm']` write.
+- **payload/import.ts**: chunked WS card upload → translate → world_books + character + assets + asset_index → `extensions['lumirealm']` write. Tags every uploaded image with `owner_character_id` so Lumi's image table records ownership for the Cleanup tab.
 - **payload/installer.ts**: `UserStorageLike` type seam (legacy save/load helpers reserved for tests).
 - **payload/lorebook-direct-import.ts**: standalone `.json` lorebook import path (Risu native or CCSv3 shape).
 - **payload/lorebook-decorator-runtime.ts**: Tier 2 + Tier 3 decorator runtime: pre-activation gates (`is_greeting`, `activate_only_after`, `keep_activate_after_match`, `exclude_keys`, …) plus `inject_lore` / `inject_at` / `pt_*`.
 - **decorator-buffers**: per-chat 60s buffer staging `injectAt` plans for the post-assembly mutator and `positionPt` content for the `{{position::NAME}}` macro.
-- **runtime + runtime/\***: implements ~37 Lua globals (chat / vars / LLM / state / lorebook / regex / etc.) with `_inheritedVarsCacheStack` for nested `runTrigger`.
+- **runtime + runtime/\***: implements ~37 Lua globals (chat / vars / LLM / state / lorebook / regex / etc.) with `inheritedVarsAls` for nested `runTrigger` varsCache sharing.
+- **runtime/als**: per-event `AsyncLocalStorage` frames (`userIdAls`, `inheritedVarsAls`, plus `dispatchAls` in `runtime/dispatch-context`) so concurrent dispatches for different users don't cross-attribute. Pairs with owner-stamped caches (`ActiveCard.ownerUserId`, `ImportSession.ownerUserId`, pending consent/alert/pick records) and the `send()` broadcast guard.
 - **lua-bridge**: fengari (Lua 5.3 in JS) + Promise-to-coroutine yield bridge + 80-line prelude. Prelude wraps async JS-side globals (`LLMMain`/`axLLMMain`/`cbsMain`/`getCharacterImageMain`/`getPersonaImageMain`/`loadLoreBooksMain`) with `:await` so user code stays sync. listenEdit hook signature is `(id, value, meta)`.
 - **dispatcher / dispatch**: binding dispatch (`start`/`request`/`output`/`display`/`manual`) with Risu's `triggerlua`/`triggercode` type-bypass; manual dispatch by Lua name AND comment match.
 - **listen-edit**: runs `editDisplay` / `editOutput` / `editInput` / `editRequest` chains with fresh Lua state per call.
@@ -338,9 +350,11 @@ graph LR
 - **state/lumirealm-character**: `extensions['lumirealm']` CRUD + synthetic `StoredRisuCard` build + module attachment merge.
 - **state/asset-index-mutate**: pure RMW for character/module asset + emotion indexes.
 - **state/modules-store + module-artifact-project**: module envelope CRUD + index.json + namespace lookup; project module body to entry/regex shapes.
-- **state/image-journal + module-image-journal**: write-ahead delete journals for crash-safe asset cleanup.
+- **state/image-journal + module-image-journal**: forensic record of "the extension was watching when this character or module owned these IDs". Cleared on `CHARACTER_DELETED` and `delete_module` (no auto-deletion). Drives `detectDeletedWhileOff` and the manual Cleanup tab.
+- **state/orphan-detect**: pure DI-shaped `buildLiveImageIdSet(deps)` + `extractImageUrlIds(text)`. Live-set computation walks live characters (avatar + asset_index + emotion_index + regex_scripts URLs + bg-html URLs), live modules (asset_index), and **only** journals whose owner still exists. Existence-gate is the safety invariant that makes the duplicate-card scenario safe and surfaces real orphans for the Cleanup scan. Tested in `local/tests/state-orphan-detect.test.ts`.
 - **state/recent-writes**: self-echo filter (60s TTL, content-hash) for Lua `setChat` and `editOutput` writeback.
 - **state/render-mcp-cache**: content-hash-validated 5s/500-entry LRU caching the editDisplay listenEdit output per bubble.
+- **state/translator-migrations**: lazy chat-open re-translation runner. Reads raw `card` + `module` from `extensions.lumirealm.source`, runs the current translator, replaces stored regex_scripts + `risuPayload`, bumps `translator_schema_version`. Fires once per character per worker boot. Source-less legacy cards trigger a one-shot `notify_legacy_card_needs_reimport` instead.
 - **state/settings-store**: per-user JSON storing aux + submodel connections + 9-field sampler bags + debug flags.
 - **state/variables-state + toggle-state**: per-chat snapshot diffs + signature-deduped pushes to the State tabs.
 - **state/depth-prompt-seed**: seeds CCSv3 `depth_prompt` into `chat.metadata.authors_note` once per chat.
@@ -361,11 +375,12 @@ graph LR
 - **frontend.ts**: ctx-scoped setup, click delegation (capture phase `[risu-trigger]`/`[risu-btn]`), `__riCompat` hooks, fetch-tap for resolve-batch / regex-scripts/apply / display-preprocess.
 - **sidebar.ts + drawer.ts**: single drawer tab mounting the four top-level panels.
 - **modules-tab (Import)**: chunked upload of characters / modules / standalone lorebooks.
-- **viewer-tab**: virtualized assets / triggers / lorebook / regex / bg-html / cjs viewer per character or module.
+- **viewer-tab**: virtualized assets / triggers / lorebook / regex / bg-html / cjs viewer per character or module. Asset grid uses the shared `createVirtualGrid` primitive.
+- **virtual-grid**: shared windowed-virtualization primitive used by both the asset viewer (multi-column grid) and the Cleanup orphan list (single column). Mounts only the visible window + overscan, supports pinned indices for inline-editing rows. Tested in `local/tests/ui-virtual-grid.test.ts`.
 - **variables-tab + toggles-tab**: State sub-tabs: editable Default/Local variables + module-defined toggles.
-- **settings-tab**: Aux / Sub / Debug subtabs with 9 sampler sliders ×2 channels + capture flags.
+- **settings-tab**: Aux / Sub / Debug / Cleanup subtabs. The Cleanup subtab walks `spindle.images.list({onlyOwned: true})` cross-checked against `buildLiveImageIdSet`, surfaces orphans capped at 10k per scan with a virtualized list, and deletes selected IDs after a delete-time re-verify.
 - **logs-tab**: opt-in console capture + downloadable bundle export.
-- **alert-modal + pick-modal + import-overlay + aux-debug**: modals + floating capture panel.
+- **alert-modal + pick-modal + legacy-reimport-modal + import-overlay + aux-debug**: modals + floating capture panel. The legacy-reimport modal is the one-time 0.2.4 → 0.3 transition notice that fires when an old card without raw-source storage gets opened. The import-overlay also handles `operation_progress` events for non-import operations (`delete_orphan_assets`, `delete_module`, `delete_card`), reusing the same loading-bar modal so deletes get the same UX as imports.
 - **realm/frontend**: RisuRealm browse modal with markdown descriptions.
 - **svg-raster**: canvas rasterizer (Image + OffscreenCanvas → PNG → POST `/api/v1/images`).
 - **bghtml/render**: three-pass CSS rewrite (shadow / chat-scope / island-sheet) with cross-rule preamble injection.
@@ -410,11 +425,15 @@ graph LR
 
 ## End-to-end flows (where the boxes light up)
 
-- **Card import**: `.charx` → drawer chunked WS → `backend.importCardFromBytes` → translator → world_books + character + assets + asset_index + extension blob → `install_regex_scripts` → `rasterize_svgs` → `phase=done` (deferred until raster ack).
-- **Chat open + greeting render**: `SETTINGS_UPDATED activeChatId` → cache warm + bg-html refresh → frontend `useDisplayRegex` → `display-preprocess` (render-MCP origin runs editDisplay listenEdit + at-actions + macro pipeline) → `regex-scripts/apply` → `extractHtmlIslands` shadow-wraps → island-styles adopts → portal-lifter sweeps fixed widgets to body overlay.
+- **Card import**: `.charx` → drawer chunked WS → `backend.importCardFromBytes` → translator → world_books + character + assets + asset_index + extension blob (now including raw `LumirealmStoredSource` for future retranslation) → `install_regex_scripts` → `rasterize_svgs` → `phase=done` (deferred until raster ack).
+- **Chat open + greeting render**: `SETTINGS_UPDATED activeChatId` → cache warm + bg-html refresh → translator-schema migration check (lazy, fires once per worker boot if envelope's `translator_schema_version` is older than current) → frontend `useDisplayRegex` → `display-preprocess` (render-MCP origin runs editDisplay listenEdit + at-actions + macro pipeline) → `regex-scripts/apply` → `extractHtmlIslands` shadow-wraps → island-styles adopts → portal-lifter sweeps fixed widgets to body overlay.
+- **Translator schema bump**: bump `CURRENT_TRANSLATOR_SCHEMA_VERSION` + edit translator code → existing 0.3.0+ cards auto-retranslate on next chat-open (regex_scripts replaced, `risuPayload` refreshed, attached modules reinstalled, SVG-bearing cards re-rasterized). Source-less legacy cards (pre-0.3) get the one-time legacy-reimport modal asking the user to re-import only if the card renders incorrectly.
 - **User send → assistant stream**: prompt-assembly with macroInterceptor + worldInfoInterceptor + registerInterceptor (editInput/editRequest + injectAt drain) → `GENERATION_STARTED` (start + request bindings) → LLM stream → `GENERATION_ENDED` (output + display bindings + editOutput listenEdit writeback + at-actions for editoutput AND edittrans phases).
 - **Button click**: capture-phase `[risu-trigger]` → WS `manual_trigger` → backend dispatcher fires Lua-by-name AND comment-match branches → runtime Lua → flush vars → state-tick fan-out → `'render'` MCP origin re-resolves bodies on the next render.
-- **Module attach**: `.risum` upload → consent (if `lowLevelAccess`) → asset upload (6-way pool, journaled) → world_book sync → character `world_book_ids` append → `install_module_artifacts` → `attached_module_ids` updated → next chat-tick re-synthesizes the runtime payload with merged module triggers + lua_scripts + assets.
+- **Module attach**: `.risum` upload (Risu-parity: every upload assigned a fresh UUID, two uploads of the same file produce two independent module entries) → consent (if `lowLevelAccess`) → asset upload (6-way pool, journaled) → world_book sync → character `world_book_ids` append → `install_module_artifacts` → `attached_module_ids` updated → next chat-tick re-synthesizes the runtime payload with merged module triggers + lua_scripts + assets.
+- **Module delete**: detach from every attached character → delete shared world book → delete envelope → `buildLiveImageIdSet` (now naturally excludes the just-deleted module) → filter journal IDs against live set → `spindle.images.delete` the survivors with progress callback driving `operation_progress` → clear journal. Cross-reference filter shields IDs other live characters or modules still reference (reported as `skipped`).
+- **Orphan cleanup (manual)**: User opens Settings → Cleanup → Scan → backend walks `spindle.images.list({onlyOwned: true})` paginated at 200/page → cross-references against `buildLiveImageIdSet` (all live extensions + active journals whose owners exist) → returns up to 10k orphans newest-first with `truncated`/`totalOrphans` summary. User selects → confirm modal → backend re-verifies live set immediately before delete (skips IDs that became live mid-scan-to-delete) → `deleteImageIds` with throttled progress callback → loading-bar modal updates fraction.
+- **Orphan cleanup (boot prompt)**: ~3s after `captureUserId`, `detectDeletedWhileOff` walks both journal directories, returns journals whose owning character or module is gone (the deleted-while-off signal). Non-empty → `spindle.modal.confirm` asks the user. Confirm → `open_settings_cleanup` push routes the FE to Settings → Cleanup with auto-scan. Either button drops the prompted journals so the same set never re-prompts.
 
 ---
 

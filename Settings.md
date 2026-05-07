@@ -1,10 +1,10 @@
 # Settings
 
-*For end users · Last reviewed: 2026-05-06*
+*For end users · Last reviewed: 2026-05-07*
 
 ![1778050800262](image/Settings/1778050800262.png)
 
-Three subtabs: Auxiliary, Sub, and Debug.
+Four subtabs: Auxiliary, Sub, Debug, and Cleanup.
 
 ## Auxiliary model
 
@@ -47,6 +47,18 @@ Off by default. Keep it that way unless you're filing a bug report.
 * **Clear** drops the buffer.
 
 Logging can hurt performance. Don't leave it on.
+
+## Cleanup
+
+![1778143890218](image/Settings/1778143890218.png)
+
+Lumi doesn't auto-delete a character's images when you delete the character. LumiRealm will clean up assets correctly if it's enabled when you delete characters, but if you turned it off before deleting a Risu character, you could end up with orphaned assets.
+
+This tab finds and deletes image assets left over from cards you've imported and removed. Click **Scan for orphans**. The scan checks every image LumiRealm uploaded against your live cards and modules. Anything not referenced is an orphan. Tick what you want gone, click **Delete selected**, confirm. Deletes are permanent.
+
+If you deleted a card or module while LumiRealm was off, you'll see a one-time prompt asking to review on next start.
+
+Module deletes already clean up their own assets, so you usually only need this tab after deleting cards through Lumi.
 
 ---
 
