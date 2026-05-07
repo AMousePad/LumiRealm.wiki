@@ -7,11 +7,11 @@
 - [Viewer](Viewer): assets / triggers / HTML
 - [State](State): variables / toggles
 - [Settings](Settings): aux models / debug
-- [Unsupported](Unsupported): known gaps
 
 ## For developers
 
 - [Architecture](Architecture): system design + diagrams
+- [Unsupported](Unsupported): known gaps
 
 ## External
 
