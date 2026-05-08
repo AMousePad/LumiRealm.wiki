@@ -1,6 +1,6 @@
 # Architecture
 
-*For developers + contributors · Last reviewed: 2026-05-07*
+*For developers + contributors · Last reviewed: 2026-05-08*
 
 A bird's-eye look at every moving piece of LumiRealm and the parts of Lumiverse it talks to.
 
@@ -354,7 +354,7 @@ graph LR
 - **state/orphan-detect**: pure DI-shaped `buildLiveImageIdSet(deps)` + `extractImageUrlIds(text)`. Live-set computation walks live characters (avatar + asset_index + emotion_index + regex_scripts URLs + bg-html URLs), live modules (asset_index), and **only** journals whose owner still exists. Existence-gate is the safety invariant that makes the duplicate-card scenario safe and surfaces real orphans for the Cleanup scan. Tested in `local/tests/state-orphan-detect.test.ts`.
 - **state/recent-writes**: self-echo filter (60s TTL, content-hash) for Lua `setChat` and `editOutput` writeback.
 - **state/render-mcp-cache**: content-hash-validated 5s/500-entry LRU caching the editDisplay listenEdit output per bubble.
-- **state/translator-migrations**: lazy chat-open re-translation runner. Reads raw `card` + `module` from `extensions.lumirealm.source`, runs the current translator, replaces stored regex_scripts + `risuPayload`, bumps `translator_schema_version`. Fires once per character per worker boot. Source-less legacy cards trigger a one-shot `notify_legacy_card_needs_reimport` instead.
+- **state/translator-migrations**: lazy chat-open re-translation runner. Reads raw `card` + `module` from `extensions.lumirealm.source`, runs the current translator, replaces stored regex_scripts + `risuPayload`, bumps `translator_schema_version` through a per-step registry (`v5` rebuilds asset_index, `v6` patches `extensions._risu_array_index` on existing world-book entries via in-place `entries.update` so user edits to entry content survive). Fires once per character per worker boot. Source-less legacy cards trigger a one-shot `notify_legacy_card_needs_reimport` instead.
 - **state/settings-store**: per-user JSON storing aux + submodel connections + 9-field sampler bags + debug flags.
 - **state/variables-state + toggle-state**: per-chat snapshot diffs + signature-deduped pushes to the State tabs.
 - **state/depth-prompt-seed**: seeds CCSv3 `depth_prompt` into `chat.metadata.authors_note` once per chat.
@@ -375,7 +375,7 @@ graph LR
 - **frontend.ts**: ctx-scoped setup, click delegation (capture phase `[risu-trigger]`/`[risu-btn]`), `__riCompat` hooks, fetch-tap for resolve-batch / regex-scripts/apply / display-preprocess.
 - **sidebar.ts + drawer.ts**: single drawer tab mounting the four top-level panels.
 - **modules-tab (Import)**: chunked upload of characters / modules / standalone lorebooks.
-- **viewer-tab**: virtualized assets / triggers / lorebook / regex / bg-html / cjs viewer per character or module. Asset grid uses the shared `createVirtualGrid` primitive.
+- **viewer-tab**: virtualized assets / triggers / lorebook / regex / HTML / cjs viewer per character or module. Asset grid uses the shared `createVirtualGrid` primitive. Lorebook subtab renders read-only Risu-faithful per-entry rows (one line collapsed, expand for the read-only mini form), nests folder rows as click-to-toggle `<details>` containing their children, partitions user-added entries (no `_risu_source_hash`) into a "User Additions" sub-group, and shows a re-import notice for pre-0.3 cards lacking `LumirealmStoredSource`.
 - **virtual-grid**: shared windowed-virtualization primitive used by both the asset viewer (multi-column grid) and the Cleanup orphan list (single column). Mounts only the visible window + overscan, supports pinned indices for inline-editing rows. Tested in `local/tests/ui-virtual-grid.test.ts`.
 - **variables-tab + toggles-tab**: State sub-tabs: editable Default/Local variables + module-defined toggles.
 - **settings-tab**: Aux / Sub / Debug / Cleanup subtabs. The Cleanup subtab walks `spindle.images.list({onlyOwned: true})` cross-checked against `buildLiveImageIdSet`, surfaces orphans capped at 10k per scan with a virtualized list, and deletes selected IDs after a delete-time re-verify.
@@ -427,7 +427,7 @@ graph LR
 
 - **Card import**: `.charx` → drawer chunked WS → `backend.importCardFromBytes` → translator → world_books + character + assets + asset_index + extension blob (now including raw `LumirealmStoredSource` for future retranslation) → `install_regex_scripts` → `rasterize_svgs` → `phase=done` (deferred until raster ack).
 - **Chat open + greeting render**: `SETTINGS_UPDATED activeChatId` → cache warm + bg-html refresh → translator-schema migration check (lazy, fires once per worker boot if envelope's `translator_schema_version` is older than current) → frontend `useDisplayRegex` → `display-preprocess` (render-MCP origin runs editDisplay listenEdit + at-actions + macro pipeline) → `regex-scripts/apply` → `extractHtmlIslands` shadow-wraps → island-styles adopts → portal-lifter sweeps fixed widgets to body overlay.
-- **Translator schema bump**: bump `CURRENT_TRANSLATOR_SCHEMA_VERSION` + edit translator code → existing 0.3.0+ cards auto-retranslate on next chat-open (regex_scripts replaced, `risuPayload` refreshed, attached modules reinstalled, SVG-bearing cards re-rasterized). Source-less legacy cards (pre-0.3) get the one-time legacy-reimport modal asking the user to re-import only if the card renders incorrectly.
+- **Translator schema bump**: bump `CURRENT_TRANSLATOR_SCHEMA_VERSION` + add a step in `CHARACTER_MIGRATIONS` → existing 0.3.0+ cards auto-retranslate on next chat-open (regex_scripts replaced, `risuPayload` refreshed, attached modules reinstalled, SVG-bearing cards re-rasterized, world-book entries patched in-place via `entries.update` for non-destructive field additions). Source-less legacy cards (pre-0.3) get the one-time legacy-reimport modal asking the user to re-import only if the card renders incorrectly.
 - **User send → assistant stream**: prompt-assembly with macroInterceptor + worldInfoInterceptor + registerInterceptor (editInput/editRequest + injectAt drain) → `GENERATION_STARTED` (start + request bindings) → LLM stream → `GENERATION_ENDED` (output + display bindings + editOutput listenEdit writeback + at-actions for editoutput AND edittrans phases).
 - **Button click**: capture-phase `[risu-trigger]` → WS `manual_trigger` → backend dispatcher fires Lua-by-name AND comment-match branches → runtime Lua → flush vars → state-tick fan-out → `'render'` MCP origin re-resolves bodies on the next render.
 - **Module attach**: `.risum` upload (Risu-parity: every upload assigned a fresh UUID, two uploads of the same file produce two independent module entries) → consent (if `lowLevelAccess`) → asset upload (6-way pool, journaled) → world_book sync → character `world_book_ids` append → `install_module_artifacts` → `attached_module_ids` updated → next chat-tick re-synthesizes the runtime payload with merged module triggers + lua_scripts + assets.
