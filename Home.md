@@ -1,14 +1,18 @@
 # Quickstart
 
-*For end users · Last reviewed: 2026-05-06*
+*For end users · Last reviewed: 2026-05-08*
 
-![1778051066351](image/Home/1778051066351.png)
+![1778242815878](image/Home/1778242815878.png)
 
 LumiRealm lives in the Lumiverse sidebar under the LumiRealm tab. It runs RisuAI character cards inside Lumiverse.
 
 To get characters into Lumiverse. The recommended way is the built-in RisuRealm browser (globe icon at the top of the tab).
 
+![1778242935233](https://file+.vscode-resource.vscode-cdn.net/g%3A/mousepad_git/LumiRealm.wiki/image/Home/1778242935233.png)
+
 ![1778054214871](image/Home/1778054214871.png)
+
+You can also automatically translate Lorebook entry names which show up in the Viewer tab under then lorebook viewer, as well as Module names for easy reading.
 
 Below that, there are four sections.
 

@@ -392,6 +392,7 @@ graph LR
 - **portal/message-portal**: runtime DOM-clone lifter using `getComputedStyle().position === 'fixed'` post-cascade; clones into a body-level overlay so virtualization-trapped widgets render correctly.
 - **portal/hide-panel-css**: declarative source-hiding via class + id rules in document head + adopted shadow sheet.
 - **audio/bgm**: singleton `<audio>` player with shadow-DOM walk + 100ms poll for `risu-ctrl="bgm___..."` markers.
+- **ui/browser-translator + translate-toggle + translate-orchestrator**: display-only translation of module + lorebook names. Default path uses Chrome 138+ on-device `Translator` API; mobile / non-Chromium falls back to the unofficial `translate.googleapis.com/translate_a/single?client=gtx` endpoint. On HTTP 429 the fallback self-disables, the toggle shows a toast and flips off.
 - **log/store + frontend-capture + frontend-log**: circular log buffer + console mirror + named-LogFn factory.
 - **\_\_riCompat / \_\_riCompatDump**: DevTools introspection: `dumpPortalState`, `sweepPortals`, `fire`, `setDiagPortalTrace`, `dumpBalloonState`, `minHeightClears`, `bubble`, `styleScope`, `hidePanel`.
 
