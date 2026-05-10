@@ -52,13 +52,13 @@ Logging can hurt performance. Don't leave it on.
 
 ![1778143890218](image/Settings/1778143890218.png)
 
-Lumi doesn't auto-delete a character's images when you delete the character. LumiRealm will clean up assets correctly if it's enabled when you delete characters, but if you turned it off before deleting a Risu character, you could end up with orphaned assets.
+LumiRealm will clean up assets correctly if it's enabled when you delete characters, but if you turned it off before deleting a Risu character, you could end up with orphaned assets.
 
 This tab finds and deletes image assets left over from cards you've imported and removed. Click **Scan for orphans**. The scan checks every image LumiRealm uploaded against your live cards and modules. Anything not referenced is an orphan. Tick what you want gone, click **Delete selected**, confirm. Deletes are permanent.
 
-If you deleted a card or module while LumiRealm was off, you'll see a one-time prompt asking to review on next start.
+![1778370003188](image/Settings/1778370003188.png)
 
-Module deletes already clean up their own assets, so you usually only need this tab after deleting cards through Lumi.
+You an also repair the state of your extension storage if you messed with extension files and something is drastically wrong. This operation will overwrite any changes you made to lorebooks, character regexes, lua scripts, HTML, or assets.
 
 ---
 
