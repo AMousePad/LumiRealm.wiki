@@ -10,7 +10,7 @@ To get characters into Lumiverse. The recommended way is the built-in RisuRealm 
 
 ![1778054214871](image/Home/1778054214871.png)
 
-You can also automatically translate Lorebook entry names which show up in the Viewer tab under then lorebook viewer, as well as Module names for easy reading.
+You can also automatically translate Lorebook entry names which show up in the Viewer tab under then lorebook viewer, as well as Module names, toggles, and character card names for easy reading.
 
 Below that, there are four sections.
 

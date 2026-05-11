@@ -1,6 +1,6 @@
 # Architecture
 
-*For developers + contributors · Last reviewed: 2026-05-08*
+*For developers + contributors · Last reviewed: 2026-05-11*
 
 A bird's-eye look at every moving piece of LumiRealm and the parts of Lumiverse it talks to.
 
@@ -335,7 +335,7 @@ graph LR
 - **runtime/als**: per-event `AsyncLocalStorage` frames (`userIdAls`, `inheritedVarsAls`, plus `dispatchAls` in `runtime/dispatch-context`) so concurrent dispatches for different users don't cross-attribute. Pairs with owner-stamped caches (`ActiveCard.ownerUserId`, `ImportSession.ownerUserId`, pending consent/alert/pick records) and the `send()` broadcast guard.
 - **lua-bridge**: fengari (Lua 5.3 in JS) + Promise-to-coroutine yield bridge + 80-line prelude. Prelude wraps async JS-side globals (`LLMMain`/`axLLMMain`/`cbsMain`/`getCharacterImageMain`/`getPersonaImageMain`/`loadLoreBooksMain`) with `:await` so user code stays sync. listenEdit hook signature is `(id, value, meta)`.
 - **dispatcher / dispatch**: binding dispatch (`start`/`request`/`output`/`display`/`manual`) with Risu's `triggerlua`/`triggercode` type-bypass; manual dispatch by Lua name AND comment match.
-- **listen-edit**: runs `editDisplay` / `editOutput` / `editInput` / `editRequest` chains with fresh Lua state per call.
+- **listen-edit**: runs `editDisplay` / `editOutput` / `editInput` / `editRequest` chains with fresh Lua state per call. Any chat-var or `setState` writes the hook makes are saved after each call, so init-on-first-render patterns work correctly.
 - **listenedit-preload**: hoists chat-state IPCs out of the per-trigger loop (one fetch per chain) + 150ms cross-chain TTL cache.
 - **at-actions-runtime**: applies `@@emo` (`ctx.api.characters.setExpression`) and `@@repeat_back` (sibling-message walk) per phase.
 - **host.ts**: `HostApi` interface: abstraction the interpreter needs from its host (test seam).
@@ -353,7 +353,9 @@ graph LR
 - **state/image-journal + module-image-journal**: forensic record of "the extension was watching when this character or module owned these IDs". Cleared on `CHARACTER_DELETED` and `delete_module` (no auto-deletion). Drives `detectDeletedWhileOff` and the manual Cleanup tab.
 - **state/orphan-detect**: pure DI-shaped `buildLiveImageIdSet(deps)` + `extractImageUrlIds(text)`. Live-set computation walks live characters (avatar + asset_index + emotion_index + regex_scripts URLs + bg-html URLs), live modules (asset_index), and **only** journals whose owner still exists. Existence-gate is the safety invariant that makes the duplicate-card scenario safe and surfaces real orphans for the Cleanup scan. Tested in `local/tests/state-orphan-detect.test.ts`.
 - **state/recent-writes**: self-echo filter (60s TTL, content-hash) for Lua `setChat` and `editOutput` writeback.
-- **state/render-mcp-cache**: content-hash-validated 5s/500-entry LRU caching the editDisplay listenEdit output per bubble.
+- **state/render-mcp-cache**: content-hash-validated 5s/500-entry LRU caching the editDisplay output per bubble, plus an in-flight promise table so racing requests for the same body share one scan instead of all starting their own.
+- **state/macro-interceptor-cache**: same shape, applied to macroInterceptor results so cv-bumped re-renders with identical templates replay instantly.
+- **state/recent-flush-cache**: holds the var map written by the last trigger flush so the next chain skips the chat-metadata fetch IPC after our own writes; cleared on external writes.
 - **state/translator-migrations**: lazy chat-open re-translation runner. Reads raw `card` + `module` from `extensions.lumirealm.source`, runs the current translator, replaces stored regex_scripts + `risuPayload`, bumps `translator_schema_version` through a per-step registry. Fires once per character per worker boot. Source-less legacy cards trigger a one-shot `notify_legacy_card_needs_reimport` instead.
 - **state/module-migrations**: parallel runner for module envelopes, detaching + reattaching every attached character so existing imports pick up the new regex projection without manual re-upload.
 - **state/settings-store**: per-user JSON storing aux + submodel connections + 9-field sampler bags + debug flags.
@@ -362,7 +364,7 @@ graph LR
 - **state/state-changed-debouncer**: 50ms coalescer for `reloadDisplay`/`reloadChat`/`v2UpdateGUI`.
 - **state/own-chat-change + own-character-edit**: counter pair to suppress own-event echoes.
 - **state/viewer-data**: projects character + module shapes for the Viewer tab.
-- **interpreter/asset-cache + screen-dims-cache + defaults-cache + image-cache + modules-by-namespace-cache**: per-chat or per-character lookup tables backing `{{img}}`, `{{screen_width}}`, `getvar`-default-fallback, `{{module_assetlist}}`, etc.
+- **interpreter/asset-cache + screen-dims-cache + defaults-cache + image-cache + modules-by-namespace-cache + messages-cache**: per-chat or per-character lookup tables backing `{{img}}`, `{{screen_width}}`, `getvar`-default-fallback, `{{module_assetlist}}`, etc. The messages-cache holds the full chat history (greeting stripped) so per-message macros like `{{previous_user_chat}}` and `{{risu_message::N}}` resolve against real history instead of the last two messages alone.
 - **realm/backend + api + import-formats**: RisuRealm browse + download + non-`.charx` (PNG/JSON) → `.charx` ZIP synthesis.
 - **util/pua-roundtrip**: encodes `{{user/char/charName/notChar/not_char}}` to Private Use Area sentinels so Lumi's frontend resolves them with current persona.
 - **util/role-coerce**: Risu `'char'` ↔ Lumi `'assistant'` boundary for Lua chat APIs.
@@ -389,11 +391,12 @@ graph LR
 - **bghtml/rewriter**: pure-string CSS parser doing class-prefix / universal-to-host / scope-prefix rewrites.
 - **bghtml/island-styles**: adopts envSheet + perCardSheet + crossRuleSheets into every chat-message shadow via MutationObserver.
 - **bghtml/strip-imports**: `@import` strip / split (illegal in `replaceSync`).
-- **risu-environment.css**: verbatim 143KB Risu compiled CSS bundle, rescoped at sheet-build time so `.prose` / `.chattext` / `.chat-width` map to `:host`.
+- **risu-environment.css**: verbatim 143KB Risu compiled CSS bundle, rescoped at sheet-build time so `.prose` / `.chattext` / `.chat-width` map to `:host`. Card text inherits Lumi's font-scale setting now that the bundle no longer pins `font-size` / `line-height` at the host.
+- **bghtml/quote-marks**: wraps straight `"..."` and `'...'` runs in `<mark risu-mark="quote{1,2}">` inside each adopted chat-message shadow so card themes can color dialogue and inner thought. Skips non-Risu chats automatically.
 - **portal/message-portal**: runtime DOM-clone lifter using `getComputedStyle().position === 'fixed'` post-cascade; clones into a body-level overlay so virtualization-trapped widgets render correctly.
 - **portal/hide-panel-css**: declarative source-hiding via class + id rules in document head + adopted shadow sheet.
 - **audio/bgm**: singleton `<audio>` player with shadow-DOM walk + 100ms poll for `risu-ctrl="bgm___..."` markers.
-- **ui/browser-translator + translate-toggle + translate-orchestrator**: display-only translation of module + lorebook names. Default path uses Chrome 138+ on-device `Translator` API; mobile / non-Chromium falls back to the unofficial `translate.googleapis.com/translate_a/single?client=gtx` endpoint. On HTTP 429 the fallback self-disables, the toggle shows a toast and flips off.
+- **ui/browser-translator + translate-toggle + translate-orchestrator**: display-only translation of module + lorebook names + module-toggle labels (caption, divider, group, option text). Default path uses Chrome 138+ on-device `Translator` API; mobile / non-Chromium falls back to the unofficial `translate.googleapis.com/translate_a/single?client=gtx` endpoint. On HTTP 429 the fallback self-disables, the toggle shows a toast and flips off.
 - **log/store + frontend-capture + frontend-log**: circular log buffer + console mirror + named-LogFn factory.
 - **\_\_riCompat / \_\_riCompatDump**: DevTools introspection: `dumpPortalState`, `sweepPortals`, `fire`, `setDiagPortalTrace`, `dumpBalloonState`, `minHeightClears`, `bubble`, `styleScope`, `hidePanel`.
 
@@ -405,7 +408,7 @@ graph LR
 - **ws/bus + handler + events**: event fan-out, WS envelope routing, ticket auth.
 - **services/chats**: `updateChat` emits `CHAT_CHANGED` with `diffChatChangedFields` so subscribers can act on var-only changes.
 - **services/characters**: create/update/delete; `duplicateCharacter` aliases to `CHARACTER_CREATED`.
-- **spindle/message-content-processor**: registered hook chain firing on `create` / `update` / `swipe_add` / `swipe_update` / **`render`** origins; the `render` origin is non-persisting and load-bearing for our editDisplay pipeline.
+- **spindle/message-content-processor**: registered hook chain firing on `create` / `update` / `swipe_add` / `swipe_update` / **`render`** origins; the `render` origin is non-persisting and load-bearing for our editDisplay pipeline. `/regex-scripts/apply` also invokes the render chain on its input body so the regex rules see the same collapsed body the frontend's `/display-preprocess` produces, instead of racing against it.
 - **macros/MacroEvaluator + MacroRegistry + MacroInterceptor chain**: fixed-point macro evaluation; extension `macroInterceptor` fires at the top of each iteration; `touched_vars` + `cacheable` returned for FE per-message cache invalidation.
 - **services/regex-scripts**: `applyRegexScripts` with four substitute_macros modes (`none`/`escaped`/`raw`/`after`) + per-script timing diagnostics.
 - **services/prompt-assembly**: composes the OpenAI-shape `messages[]` from character + persona + author note + world-info + chat history; runs `registerInterceptor` chain.
@@ -428,7 +431,7 @@ graph LR
 ## End-to-end flows (where the boxes light up)
 
 - **Card import**: `.charx` → drawer chunked WS → `backend.importCardFromBytes` → translator → world_books + character + assets + asset_index + extension blob (now including raw `LumirealmStoredSource` for future retranslation) → `install_regex_scripts` → `rasterize_svgs` → `phase=done` (deferred until raster ack).
-- **Chat open + greeting render**: `SETTINGS_UPDATED activeChatId` → cache warm + bg-html refresh → translator-schema migration check (lazy, fires once per worker boot if envelope's `translator_schema_version` is older than current) → frontend `useDisplayRegex` → `display-preprocess` (render-MCP origin runs editDisplay listenEdit + at-actions + macro pipeline) → `regex-scripts/apply` → `extractHtmlIslands` shadow-wraps → island-styles adopts → portal-lifter sweeps fixed widgets to body overlay.
+- **Chat open + greeting render**: `SETTINGS_UPDATED activeChatId` → cache warm + bg-html refresh → translator-schema migration check (lazy, fires once per worker boot if envelope's `translator_schema_version` is older than current) → frontend `useDisplayRegex` → `display-preprocess` and `regex-scripts/apply` both invoke the render-MCP origin (the second hit-shares the in-flight scan) → editDisplay listenEdit + at-actions + macro pipeline → display-regex rules run on the collapsed body → `extractHtmlIslands` shadow-wraps → island-styles adopts → portal-lifter sweeps fixed widgets to body overlay.
 - **Translator schema bump**: bump `CURRENT_TRANSLATOR_SCHEMA_VERSION` + add a step in `CHARACTER_MIGRATIONS` → existing 0.3.0+ cards auto-retranslate on next chat-open (regex_scripts replaced, `risuPayload` refreshed, attached modules reinstalled, SVG-bearing cards re-rasterized, world-book entries patched in-place via `entries.update` for non-destructive field additions). Source-less legacy cards (pre-0.3) get the one-time legacy-reimport modal asking the user to re-import only if the card renders incorrectly.
 - **User send → assistant stream**: prompt-assembly with macroInterceptor + worldInfoInterceptor + registerInterceptor (editInput/editRequest + injectAt drain) → `GENERATION_STARTED` (start + request bindings) → LLM stream → `GENERATION_ENDED` (output + display bindings + editOutput listenEdit writeback + at-actions for editoutput AND edittrans phases).
 - **Button click**: capture-phase `[risu-trigger]` → WS `manual_trigger` → backend dispatcher fires Lua-by-name AND comment-match branches → runtime Lua → flush vars → state-tick fan-out → `'render'` MCP origin re-resolves bodies on the next render.
