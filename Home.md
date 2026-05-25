@@ -12,6 +12,15 @@ To get characters into Lumiverse. The recommended way is the built-in RisuRealm 
 
 You can also automatically translate Lorebook entry names which show up in the Viewer tab under then lorebook viewer, as well as Module names, toggles, and character card names for easy reading.
 
+## Branches
+
+LumiRealm has two branches. Pick the one that matches the Lumiverse you're running.
+
+- **`main`** is the default. Tracks the latest released Lumiverse. Use this unless you're running Lumiverse from source on `staging`.
+- **`staging`** tracks unreleased Lumiverse APIs. Requires you to run Lumiverse `staging` from source. Bleeding-edge features land here first. They migrate to `main` once the Lumiverse changes they depend on ship in a release.
+
+To switch branches after installing, go to the extensions tab and use the **Branch** button on the LumiRealm entry.
+
 Below that, there are four sections.
 
 ## [Import Tab](Import)
