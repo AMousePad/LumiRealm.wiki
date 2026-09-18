@@ -1,6 +1,6 @@
 # State
 
-*For end users · Last reviewed: 2026-05-06*
+*For end users · Last reviewed: 2026-09-18*
 
 ![1778054106871](image/State/1778054106871.png)
 
@@ -16,13 +16,15 @@ Live view of the current chat's variables. Useful when you want to see what a ca
 * **Refresh** pulls a fresh snapshot.
 * **Copy JSON** copies everything to clipboard.
 
-Variables nest into three sub-subtabs.
+Variables have two subtabs.
 
-**Default** is the character's seed values. Edits here override the card's baked-in defaults and propagate to every chat with that character. Use **Edit** to change a value, **×** to delete a row, or **+ Add variable** for a new one. Reset returns to the card-side default.
+**Local** holds values saved for this chat by the card's macros and scripts. Edit a value, use **×** to delete it, or **+ Add variable** to create one. Deleting a value lets the card's default take effect again, if it has one. An empty value is different from a deleted value.
 
-**Local** is the chat-scoped store that Risu's `setvar` / `setChatVar` and Lua `setState` write to. Editable, same row controls as Default. A row tagged "lua" stores Lua-side state.
+A row tagged **lua** stores Lua-side state as JSON. Keep that format when editing it: for example, a text value is `"happy"`, including the quotes.
 
-**Lumi** is Lumiverse's native global + chat scopes, read-only. Risu cards don't write here; surfaced for Lumi-native interop and diagnostics.
+**Lumi** shows Lumiverse's native global and chat scopes, read-only. These are useful for checking interactions with native presets and features.
+
+Character-wide defaults have moved to **[Viewer → Defaults](Viewer#defaults)**. Changing a default does not replace a value already saved in this chat.
 
 Long values truncate. Click to expand.
 
@@ -30,9 +32,11 @@ Long values truncate. Click to expand.
 
 ![1778055394266](image/State/1778055394266.png)
 
-Some modules expose toggles (checkboxes, dropdowns, text fields). They show up here when a module that defines them is attached to the active character.
+Some modules expose toggles (checkboxes, dropdowns, text fields). They show up here when the module is attached to the active character or enabled globally.
 
 Each tab has a small badge naming the module it came from. Changes save automatically when you check, click off, or press Enter.
+
+Toggle values are saved for the current chat. Changing one here does not change it in every other chat, which differs from RisuAI's application-wide toggles.
 
 ---
 

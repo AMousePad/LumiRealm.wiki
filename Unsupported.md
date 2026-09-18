@@ -1,42 +1,44 @@
 # Unsupported
 
-*For end users · Last reviewed: 2026-05-06*
+*For end users · Last reviewed: 2026-09-18*
 
 If you want a feature to be implemented or improved, please contact me at `amousepad` on Discord.
 
-## Planned for the Future
+## Not supported yet
 
-These affect a very small subset of cards, and will degrade performance on them.
+These parts of a card won't work as they do in RisuAI. The rest of the card may still work, depending on what it needs them for.
 
 - **MCP server connections.** Modules that try to attach to an MCP server won't connect.
-- **`/setvar`, `/echo`, `/buttons`, etc.** Lumiverse has no slash commands. Variables can be set in the UI. More surfaces can be added if requested.
-- **`runImgGen` and `checkSimilarity`.** Not yet atleast. Can be added if requested.
-- **The Lua `command` API.** idk what this even is? All other Lua works though. (Via Fengari Runtime)
-- **`utilityBot`** LumiRealm sends the full Lumiverse prompt scaffold instead of the ones specified in the bot. utilityBots can be properly added if you request me!.
+- **Risu slash commands and the `command` API.** LumiRealm doesn't implement Risu's command processor. You can edit variables through [State](State), but scripts that call commands such as `/setvar` or `/buttons` need that missing processor.
+- **`runImgGen` and `checkSimilarity`.** These trigger operations are not connected to equivalent host features. Calling them reports an unsupported-operation error.
+- **`tokenize` (V2 trigger operation).** This is unsupported; it does not return a rough token estimate. Other model/token APIs are separate.
+- **`utilityBot`.** Its special prompt setup isn't reproduced. It uses the normal Lumiverse preset, which may add roleplay instructions the bot wasn't designed for.
 
-LumiRealm shows a one-line warning at import time when any of these are detected.
+Import warnings flag known unsupported features, but they cannot find every problem in arbitrary scripts. A successful import doesn't prove that every button or trigger works. New or unknown trigger operations also aren't guaranteed to work or produce a warning.
 
 ## Works, with differences
 
-These run, but not exactly the way Risu runs them. I can probably improve most of them but I need more cards to properly test them on/stop being lazy.
+RisuAI is the reference, but these areas still have differences.
 
-- **Risu's "Additional Description" (RAG).** The field is preserved but isn't used for retrieval at runtime. Use Lumiverse's Memory Cortex for the same effect.
-- **`{{original}}` inside `replaceGlobalNote`.** The placeholder is dropped because LumiRealm can't read your active preset. Cards that wrap `{{original}}` with extra rules lose that prefix. Can attempt improvement requested.
-- **`{{bgm}}` inside styled HTML blocks.** When the BGM marker lives inside a styled card panel, the frontend can't pick it up. Plain-text BGM markers work.
-- **Custom Risu themes.** Your Risu color scheme, font, and zoom level aren't imported. Cards designed against a custom theme may look slightly different.
-- **`tokenize` (V2 trigger op).** Falls back to a rough `length / 4` estimate.
-- **Post-release Risu opcodes.** As of May 4th, 2026 all Risu opcodes are supported. If a card uses a trigger opcode that LumiRealm hasn't implemented yet in the future, that step is skipped and the trigger continues. You will get a warning if this happens. Please ping `amousepad` on Discord.
+- **HTML, Markdown, and themes.** Lumiverse handles the final message layout. It can put styled sections inside HTML islands, which separate them from the rest of the message. For example, a checkbox outside an island can't open a menu inside it using a CSS sibling rule. Shared styles cannot repair that relationship. Your Risu theme, font, and zoom settings aren't imported either.
+- **Risu's "Additional Description" (RAG).** The field is preserved but isn't used for retrieval at runtime. Lumiverse's memory features are separate; they don't reproduce this field automatically.
+- **`{{original}}` inside `replaceGlobalNote`.** The authored text is preserved, but LumiRealm doesn't substitute the Risu preset's original global note. Extra instructions that depend on that prefix can therefore behave differently.
+- **Module toggles.** Values are saved per chat in LumiRealm, rather than application-wide as in RisuAI.
+- **State and refresh timing.** Chat writes pass through Lumiverse, and some display dependencies are still incomplete. A script that reads history can leave a panel stale even when its variables look correct. Report the first action that fails, including whether reopening or refreshing changes it.
+- **Runtime card changes.** Some script APIs don't update the live card: for example, `setBackgroundEmbedding` does not change the rendered background. A runtime global-note write also doesn't update Lumiverse's character prompt field.
+- **SVGs.** Some are converted to PNG during import, so animation or later theme changes may not carry over. SVGs with replacement captures or macros are left for runtime rendering and sanitization; they are not all removed at import.
+
+Music markers are detected inside native HTML islands as well as ordinary messages. Your browser may still require a click before it allows audio playback.
 
 ## Stripped for safety
 
-These are blocked because they're a permanent security risk. ~0.09% of cards use them, that's like 5 cards in whole of RisuRealm btw. They also probably still work without them.
+Lumiverse sanitizes rendered HTML. Scripts, event-handler attributes, unsafe embedded content, and unsupported iframes can be removed. Supported YouTube embeds use the host's dedicated embed path; that doesn't allow arbitrary iframes.
 
-- `<svg>` blocks containing `<script>` or `<foreignObject>`, `<iframe>`, `<frame>`, `<object>`, `<embed>`, `<meta>`, `<base>`, `<link>`, `<math>`. Most of these are also disallowed on RisuAI.
-- SVGs containing capture references like `$1` or `{{...}}` (we can't safely convert these at import)
-- A module's CommonJS body (visible in the Viewer, never executed)
+A module's CommonJS body is preserved for round-trip export but isn't executed. It is not shown as an editable code tab.
 
-If your card uses any of these, it imports but those parts are gone.
-If your `<iframe>` is pointing to youtube, that and that alone is allowed.
+## Reporting a difference
+
+Include the card/module version, the first action that fails, and what the same action does in RisuAI. Include your extension and host versions, branches, and browser/device too. See [Settings → Debug](Settings#debug) for logs. This makes it possible to check the failing behavior without guessing from a screenshot.
 
 ---
 

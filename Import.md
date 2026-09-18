@@ -1,8 +1,8 @@
 # Import
 
-*For end users · Last reviewed: 2026-05-06*
+*For end users · Last reviewed: 2026-09-18*
 
-There's two ways to get characters in.
+There are two ways to get characters in.
 
 ## One: RisuRealm Browser
 
@@ -21,15 +21,25 @@ Click the globe icon at the top of the LumiRealm tab. A bot browser opens.
 
 ![1778053944157](image/Import/1778053944157.png)
 
-The Import tab has three subtabs.
+The Import tab has four subtabs.
 
-**Characters**: Click **Upload card** and pick a `.charx`, `.png`, or `.json`. A progress bar shows the upload and processing. Once done the character appears in the list below. Each row shows the character's attached modules.
+**Characters**: Click **Upload card** and pick a `.charx`, `.png`, `.json`, or `.jpg`/`.jpeg` card. A progress bar shows the upload and processing. Once done, the character appears in the list below. Open a row to manage its attached modules. Some cards ask for low-level script access during import; declining cancels that import.
 
-**Modules**: Click **Upload .risum** to add a module. Modules don't do anything on their own. To use one, find a character in the Characters subtab, type the module name into the **Attach module** field, and hit **Attach**. **Detach** removes it.
+**Modules**: Click **Upload .risum / .charx** to add a module. To use it on one character, open that character's row in **Characters**, choose it in **Attach module**, and hit **Attach**. **Detach** removes the attachment without deleting the module.
+
+To use a module across your characters, select it in **Global modules**. Remove it from that selection to stop applying it globally. Uploading the same module file again creates another module; it does not update the previous copy.
 
 In the module list itself, click a row to expand it and see what's inside. **Delete** removes the module from your library and detaches it from every character that had it attached.
 
 **Lorebooks**: Standalone lorebook (`.json`) imports go here. Drop a Risu world-info JSON to add it as a Lumiverse-native world book that you can attach to any character through Lumiverse's normal world-book UI.
+
+**Regex**: Choose **Global (all chats)** or a character, then click **Upload regex…** and select a Risu regex export (`.json`). The imported rules appear in a folder named after the file. Importing again adds another copy of the rules.
+
+## Exporting cards and modules
+
+Open a character row and click **Export card** to download a `.lumirealm.charx` archive. In the module list, **Export** downloads a `.lumirealm.module.charx` archive.
+
+Attached modules are not included in a card export. Export them separately. Exports use the saved Risu source and supported live edits; check any warnings about missing assets before relying on the archive as a backup.
 
 ## Deleting characters
 

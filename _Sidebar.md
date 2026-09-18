@@ -3,15 +3,15 @@
 ## For users
 
 - **[Home](Home)**: quickstart
-- [Import](Import): finding & uploading cards
-- [Viewer](Viewer): assets / triggers / HTML
+- [Import](Import): cards / modules / regex / exports
+- [Viewer](Viewer): assets / lore / defaults / scripts
 - [State](State): variables / toggles
-- [Settings](Settings): aux models / debug
+- [Settings](Settings): models / logs / cleanup / repair
+- [Unsupported](Unsupported): known compatibility gaps
 
 ## For developers
 
 - [Architecture](Architecture): system design + diagrams
-- [Unsupported](Unsupported): known gaps
 
 ## External
 
