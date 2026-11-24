@@ -20,17 +20,6 @@ The **Translate** button shows character and module names, lorebook entry names,
 
 After an update, restart the extension and refresh your browser. If Lumiverse reports that your version is too old, update it before troubleshooting the card.
 
-## Branches
-
-LumiRealm has two branches. Pick the one that matches the Lumiverse you're running.
-
-- **`main`** is the default for released Lumiverse versions.
-- **`staging`** is for development. It can require Lumiverse changes that haven't been released yet. Features move to `main` once those changes are released.
-
-This guide follows the current `staging` build. Some newer controls and fixes may not be in `main` yet. Check the minimum Lumiverse version for your branch: [main](https://github.com/AMousePad/LumiRealm/blob/main/spindle.json) / [staging](https://github.com/AMousePad/LumiRealm/blob/staging/spindle.json). The current staging build requires **Lumiverse 1.2.0 or later**, plus any unreleased host changes it depends on.
-
-To switch branches after installing, go to the extensions tab and use the **Branch** button on the LumiRealm entry.
-
 The LumiRealm drawer has four sections.
 
 ## [Import Tab](Import)
